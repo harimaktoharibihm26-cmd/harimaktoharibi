@@ -1,0 +1,918 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVE HELPERS ====================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNum(data, field) {
+      return !(field in data) || (data[field] is int || data[field] is float);
+    }
+
+    function isOptMap(data, field) {
+      return !(field in data) || data[field] is map;
+    }
+
+    function isBootstrapAdmin() {
+      return isEmailVerified()
+        && request.auth.token.email == 'hari.maktoharibi19@guru.smp.belajar.id';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return isEmailVerified() && exists(userDocPath());
+    }
+
+    function currentUserData() {
+      return get(userDocPath()).data;
+    }
+
+    function getUserRole() {
+      return isBootstrapAdmin()
+        ? 'super_admin'
+        : (hasUserDoc() && currentUserData().isActive == true ? currentUserData().role : 'none');
+    }
+
+    function getUserClass() {
+      return hasUserDoc() && 'assignedClass' in currentUserData()
+        ? currentUserData().assignedClass
+        : '';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapAdmin() || getUserRole() == 'super_admin';
+    }
+
+    function isGuruBK() {
+      return isBootstrapAdmin() || getUserRole() in ['super_admin', 'guru_bk'];
+    }
+
+    function isKepalaSekolah() {
+      return getUserRole() == 'kepala_sekolah';
+    }
+
+    function isWaliKelas() {
+      return getUserRole() == 'wali_kelas';
+    }
+
+    function isStaff() {
+      return isBootstrapAdmin() || getUserRole() in ['super_admin', 'guru_bk', 'kepala_sekolah', 'wali_kelas'];
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidSchoolProfile(d) {
+      return d.keys().hasAll(['namaSekolah', 'kota', 'tahunPelajaran', 'semester', 'updatedAt'])
+        && d.keys().hasOnly([
+          'namaSekolah', 'npsn', 'alamat', 'kelurahan', 'kecamatan', 'kota', 'provinsi',
+          'kodePos', 'telepon', 'email', 'website', 'kepalaSekolah', 'nipKepalaSekolah',
+          'namaGuruBk', 'nipGuruBk', 'tahunPelajaran', 'semester', 'logoUrl', 'updatedBy', 'updatedAt'
+        ])
+        && isStr(d.namaSekolah, 2, 150)
+        && isOptStr(d, 'npsn', 20)
+        && isOptStr(d, 'alamat', 250)
+        && isOptStr(d, 'kelurahan', 100)
+        && isOptStr(d, 'kecamatan', 100)
+        && isStr(d.kota, 1, 100)
+        && isOptStr(d, 'provinsi', 100)
+        && isOptStr(d, 'kodePos', 15)
+        && isOptStr(d, 'telepon', 30)
+        && isOptStr(d, 'email', 120)
+        && isOptStr(d, 'website', 150)
+        && isOptStr(d, 'kepalaSekolah', 120)
+        && isOptStr(d, 'nipKepalaSekolah', 40)
+        && isOptStr(d, 'namaGuruBk', 120)
+        && isOptStr(d, 'nipGuruBk', 40)
+        && isStr(d.tahunPelajaran, 4, 20)
+        && d.semester in ['Ganjil', 'Genap']
+        && isOptStr(d, 'logoUrl', 200000)
+        && isOptStr(d, 'updatedBy', 128)
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidUserAccount(d) {
+      return d.keys().hasAll(['uid', 'email', 'nama', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['uid', 'email', 'nama', 'nip', 'jabatan', 'role', 'assignedClass', 'photoUrl', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidId(d.uid)
+        && isStr(d.email, 3, 150)
+        && isStr(d.nama, 1, 120)
+        && isOptStr(d, 'nip', 40)
+        && isOptStr(d, 'jabatan', 100)
+        && d.role in ['super_admin', 'guru_bk', 'kepala_sekolah', 'wali_kelas', 'pending']
+        && isOptStr(d, 'assignedClass', 30)
+        && isOptStr(d, 'photoUrl', 500)
+        && d.isActive is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidUserInvite(d) {
+      return d.keys().hasAll(['email', 'nama', 'role', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['email', 'nama', 'nip', 'jabatan', 'role', 'assignedClass', 'createdBy', 'createdAt', 'updatedAt'])
+        && isStr(d.email, 3, 150)
+        && isStr(d.nama, 1, 120)
+        && isOptStr(d, 'nip', 40)
+        && isOptStr(d, 'jabatan', 100)
+        && d.role in ['super_admin', 'guru_bk', 'kepala_sekolah', 'wali_kelas']
+        && isOptStr(d, 'assignedClass', 30)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidClassRoom(d) {
+      return d.keys().hasAll(['namaKelas', 'tingkat', 'tahunPelajaran', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['namaKelas', 'tingkat', 'waliKelas', 'nipWaliKelas', 'tahunPelajaran', 'ruangan', 'createdBy', 'createdAt', 'updatedAt'])
+        && isStr(d.namaKelas, 1, 30)
+        && d.tingkat in ['VII', 'VIII', 'IX']
+        && isOptStr(d, 'waliKelas', 120)
+        && isOptStr(d, 'nipWaliKelas', 40)
+        && isStr(d.tahunPelajaran, 4, 20)
+        && isOptStr(d, 'ruangan', 40)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAcademicYear(d) {
+      return d.keys().hasAll(['nama', 'semesterAktif', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['nama', 'semesterAktif', 'isActive', 'keterangan', 'createdBy', 'createdAt', 'updatedAt'])
+        && isStr(d.nama, 4, 20)
+        && d.semesterAktif in ['Ganjil', 'Genap']
+        && d.isActive is bool
+        && isOptStr(d, 'keterangan', 200)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidStudent(d) {
+      return d.keys().hasAll(['namaLengkap', 'jenisKelamin', 'kelas', 'tingkat', 'tahunPelajaran', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'nis', 'nisn', 'namaLengkap', 'jenisKelamin', 'tempatLahir', 'tanggalLahir',
+          'alamat', 'namaOrangTua', 'hpOrangTua', 'kelas', 'tingkat', 'tahunPelajaran',
+          'status', 'catatanUmum', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isOptStr(d, 'nis', 30)
+        && isOptStr(d, 'nisn', 30)
+        && isStr(d.namaLengkap, 1, 140)
+        && d.jenisKelamin in ['L', 'P']
+        && isOptStr(d, 'tempatLahir', 80)
+        && isOptStr(d, 'tanggalLahir', 20)
+        && isOptStr(d, 'alamat', 300)
+        && isOptStr(d, 'namaOrangTua', 120)
+        && isOptStr(d, 'hpOrangTua', 30)
+        && isStr(d.kelas, 1, 30)
+        && d.tingkat in ['VII', 'VIII', 'IX']
+        && isStr(d.tahunPelajaran, 4, 20)
+        && d.status in ['Aktif', 'Pindah', 'Lulus', 'Nonaktif']
+        && isOptStr(d, 'catatanUmum', 500)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCounselingService(d) {
+      return d.keys().hasAll(['tanggal', 'jenisLayanan', 'bidangLayanan', 'namaSasaran', 'kelas', 'topik', 'isConfidential', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'tanggal', 'bulan', 'jenisLayanan', 'bidangLayanan', 'studentId', 'namaSasaran',
+          'kelas', 'topik', 'tujuan', 'deskripsi', 'hasil', 'evaluasi', 'tindakLanjut',
+          'dokumentasi', 'tahunPelajaran', 'semester', 'isConfidential', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.tanggal, 1, 20)
+        && isOptStr(d, 'bulan', 10)
+        && isStr(d.jenisLayanan, 1, 80)
+        && d.bidangLayanan in ['Pribadi', 'Sosial', 'Belajar', 'Karier']
+        && isOptStr(d, 'studentId', 128)
+        && isStr(d.namaSasaran, 1, 200)
+        && isStr(d.kelas, 1, 40)
+        && isStr(d.topik, 1, 200)
+        && isOptStr(d, 'tujuan', 1000)
+        && isOptStr(d, 'deskripsi', 3000)
+        && isOptStr(d, 'hasil', 2000)
+        && isOptStr(d, 'evaluasi', 1500)
+        && isOptStr(d, 'tindakLanjut', 1500)
+        && isOptStr(d, 'dokumentasi', 500)
+        && isOptStr(d, 'tahunPelajaran', 20)
+        && (!('semester' in d) || d.semester in ['Ganjil', 'Genap'])
+        && d.isConfidential is bool
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCounselingCase(d) {
+      return d.keys().hasAll(['nomorKasus', 'tanggalKejadian', 'namaSiswa', 'kelas', 'kategori', 'prioritas', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'nomorKasus', 'tanggalKejadian', 'studentId', 'namaSiswa', 'kelas', 'kategori',
+          'deskripsi', 'sumberInformasi', 'prioritas', 'langkahPenanganan', 'pihakTerlibat',
+          'status', 'rujukanKepada', 'catatanRujukan', 'catatanRahasia', 'riwayatKomunikasi',
+          'hasilPenyelesaian', 'dokumentasi', 'tahunPelajaran', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.nomorKasus, 3, 40)
+        && isStr(d.tanggalKejadian, 1, 20)
+        && isOptStr(d, 'studentId', 128)
+        && isStr(d.namaSiswa, 1, 140)
+        && isStr(d.kelas, 1, 30)
+        && isStr(d.kategori, 1, 80)
+        && isOptStr(d, 'deskripsi', 3000)
+        && isOptStr(d, 'sumberInformasi', 150)
+        && d.prioritas in ['Rendah', 'Sedang', 'Tinggi', 'Darurat']
+        && isOptStr(d, 'langkahPenanganan', 3000)
+        && isOptStr(d, 'pihakTerlibat', 500)
+        && d.status in ['Baru', 'Dalam asesmen', 'Dalam penanganan', 'Dalam pemantauan', 'Dirujuk', 'Selesai']
+        && isOptStr(d, 'rujukanKepada', 200)
+        && isOptStr(d, 'catatanRujukan', 1500)
+        && isOptStr(d, 'catatanRahasia', 3000)
+        && isOptStr(d, 'riwayatKomunikasi', 3000)
+        && isOptStr(d, 'hasilPenyelesaian', 2000)
+        && isOptStr(d, 'dokumentasi', 500)
+        && isOptStr(d, 'tahunPelajaran', 20)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCaseFollowup(d) {
+      return d.keys().hasAll(['namaSiswa', 'kelas', 'asalJenis', 'rencana', 'tanggalRencana', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'studentId', 'namaSiswa', 'kelas', 'asalJenis', 'asalId', 'asalLabel',
+          'permasalahan', 'rencana', 'penanggungJawab', 'tanggalRencana',
+          'tanggalPelaksanaan', 'hasil', 'status', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isOptStr(d, 'studentId', 128)
+        && isStr(d.namaSiswa, 1, 140)
+        && isStr(d.kelas, 1, 30)
+        && d.asalJenis in ['Layanan BK', 'Kasus']
+        && isOptStr(d, 'asalId', 128)
+        && isOptStr(d, 'asalLabel', 200)
+        && isOptStr(d, 'permasalahan', 1500)
+        && isStr(d.rencana, 1, 2000)
+        && isOptStr(d, 'penanggungJawab', 120)
+        && isStr(d.tanggalRencana, 1, 20)
+        && isOptStr(d, 'tanggalPelaksanaan', 20)
+        && isOptStr(d, 'hasil', 2000)
+        && d.status in ['Belum dilaksanakan', 'Dijadwalkan', 'Sedang dilaksanakan', 'Selesai']
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidStudentHistory(d) {
+      return d.keys().hasAll(['studentId', 'tanggal', 'judul', 'isConfidential', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['studentId', 'namaSiswa', 'kelas', 'tanggal', 'kategori', 'judul', 'catatan', 'isConfidential', 'createdBy', 'createdAt', 'updatedAt'])
+        && isStr(d.studentId, 1, 128)
+        && isOptStr(d, 'namaSiswa', 140)
+        && isOptStr(d, 'kelas', 30)
+        && isStr(d.tanggal, 1, 20)
+        && isOptStr(d, 'kategori', 80)
+        && isStr(d.judul, 1, 200)
+        && isOptStr(d, 'catatan', 3000)
+        && d.isConfidential is bool
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCounselingAgenda(d) {
+      return d.keys().hasAll(['namaKegiatan', 'tanggal', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['namaKegiatan', 'tanggal', 'waktu', 'tempat', 'sasaranKelas', 'deskripsi', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isStr(d.namaKegiatan, 1, 200)
+        && isStr(d.tanggal, 1, 20)
+        && isOptStr(d, 'waktu', 40)
+        && isOptStr(d, 'tempat', 150)
+        && isOptStr(d, 'sasaranKelas', 100)
+        && isOptStr(d, 'deskripsi', 1500)
+        && d.status in ['Terjadwal', 'Berlangsung', 'Selesai', 'Ditunda', 'Dibatalkan']
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCounselingRpl(d) {
+      return d.keys().hasAll(['kelas', 'semester', 'bidangLayanan', 'jenisLayanan', 'topik', 'alokasiWaktu', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'kelas', 'semester', 'bidangLayanan', 'jenisLayanan', 'topik', 'alokasiWaktu', 'tahunPelajaran',
+          'rasional', 'tujuanLayanan', 'dimensiProfilLulusan', 'materiLayanan', 'pendekatanMetode',
+          'mediaSumber', 'langkahKegiatan', 'pengalamanMemahami', 'pengalamanMengaplikasi',
+          'pengalamanMerefleksi', 'prinsipPembelajaran', 'asesmenAwal', 'asesmenProses',
+          'asesmenHasil', 'refleksiSiswa', 'evaluasiLayanan', 'tindakLanjut',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.kelas in ['VII', 'VIII', 'IX']
+        && d.semester in ['Ganjil', 'Genap']
+        && d.bidangLayanan in ['Pribadi', 'Sosial', 'Belajar', 'Karier']
+        && isStr(d.jenisLayanan, 1, 80)
+        && isStr(d.topik, 1, 220)
+        && isStr(d.alokasiWaktu, 1, 60)
+        && isOptStr(d, 'tahunPelajaran', 20)
+        && isOptStr(d, 'rasional', 2000)
+        && isOptStr(d, 'tujuanLayanan', 2000)
+        && isOptStr(d, 'dimensiProfilLulusan', 1000)
+        && isOptStr(d, 'materiLayanan', 4000)
+        && isOptStr(d, 'pendekatanMetode', 1500)
+        && isOptStr(d, 'mediaSumber', 1500)
+        && isOptStr(d, 'langkahKegiatan', 4000)
+        && isOptStr(d, 'pengalamanMemahami', 2000)
+        && isOptStr(d, 'pengalamanMengaplikasi', 2000)
+        && isOptStr(d, 'pengalamanMerefleksi', 2000)
+        && isOptStr(d, 'prinsipPembelajaran', 1500)
+        && isOptStr(d, 'asesmenAwal', 1500)
+        && isOptStr(d, 'asesmenProses', 1500)
+        && isOptStr(d, 'asesmenHasil', 1500)
+        && isOptStr(d, 'refleksiSiswa', 1500)
+        && isOptStr(d, 'evaluasiLayanan', 1500)
+        && isOptStr(d, 'tindakLanjut', 1500)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCounselingProgram(d) {
+      return d.keys().hasAll(['tipeProgram', 'tahunPelajaran', 'bidangLayanan', 'jenisKegiatan', 'statusPelaksanaan', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'tipeProgram', 'tahunPelajaran', 'semester', 'bidangLayanan', 'komponenLayanan',
+          'jenisKegiatan', 'dasarPenyusunan', 'analisisKebutuhan', 'tujuanProgram',
+          'sasaran', 'bulanPelaksanaan', 'alokasiWaktu', 'indikatorKeberhasilan',
+          'targetKetercapaian', 'statusPelaksanaan', 'evaluasi', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && d.tipeProgram in ['Tahunan', 'Semester']
+        && isStr(d.tahunPelajaran, 4, 20)
+        && (!('semester' in d) || d.semester in ['Ganjil', 'Genap', 'Tahunan'])
+        && d.bidangLayanan in ['Pribadi', 'Sosial', 'Belajar', 'Karier']
+        && isOptStr(d, 'komponenLayanan', 100)
+        && isStr(d.jenisKegiatan, 1, 220)
+        && isOptStr(d, 'dasarPenyusunan', 1000)
+        && isOptStr(d, 'analisisKebutuhan', 1000)
+        && isOptStr(d, 'tujuanProgram', 1500)
+        && isOptStr(d, 'sasaran', 100)
+        && isOptStr(d, 'bulanPelaksanaan', 120)
+        && isOptStr(d, 'alokasiWaktu', 60)
+        && isOptStr(d, 'indikatorKeberhasilan', 1000)
+        && isOptStr(d, 'targetKetercapaian', 60)
+        && d.statusPelaksanaan in ['Direncanakan', 'Berjalan', 'Terlaksana', 'Ditunda']
+        && isOptStr(d, 'evaluasi', 1000)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAkpdQuestion(d) {
+      return d.keys().hasAll(['pertanyaan', 'bidangLayanan', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['kode', 'pertanyaan', 'bidangLayanan', 'opsiJawaban', 'isActive', 'urutan', 'createdBy', 'createdAt', 'updatedAt'])
+        && isOptStr(d, 'kode', 20)
+        && isStr(d.pertanyaan, 3, 500)
+        && d.bidangLayanan in ['Pribadi', 'Sosial', 'Belajar', 'Karier']
+        && isOptStr(d, 'opsiJawaban', 300)
+        && d.isActive is bool
+        && isOptNum(d, 'urutan')
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAkpdResponse(d) {
+      return d.keys().hasAll(['namaSiswa', 'kelas', 'semester', 'tanggalPengisian', 'skorPribadi', 'skorSosial', 'skorBelajar', 'skorKarier', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly([
+          'namaSiswa', 'nis', 'kelas', 'tingkat', 'semester', 'tahunPelajaran',
+          'tanggalPengisian', 'skorPribadi', 'skorSosial', 'skorBelajar', 'skorKarier',
+          'totalYa', 'totalButir', 'jawabanMap', 'createdBy', 'createdAt'
+        ])
+        && isStr(d.namaSiswa, 1, 140)
+        && isOptStr(d, 'nis', 30)
+        && isStr(d.kelas, 1, 30)
+        && (!('tingkat' in d) || d.tingkat in ['VII', 'VIII', 'IX'])
+        && d.semester in ['Ganjil', 'Genap']
+        && isOptStr(d, 'tahunPelajaran', 20)
+        && isStr(d.tanggalPengisian, 1, 20)
+        && (d.skorPribadi is int || d.skorPribadi is float)
+        && (d.skorSosial is int || d.skorSosial is float)
+        && (d.skorBelajar is int || d.skorBelajar is float)
+        && (d.skorKarier is int || d.skorKarier is float)
+        && isOptNum(d, 'totalYa')
+        && isOptNum(d, 'totalButir')
+        && isOptMap(d, 'jawabanMap')
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAkpdAnalysis(d) {
+      return d.keys().hasAll(['tahunPelajaran', 'semester', 'jumlahResponden', 'prioritasUtama', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly([
+          'tahunPelajaran', 'semester', 'filterKelas', 'jumlahResponden',
+          'persenPribadi', 'persenSosial', 'persenBelajar', 'persenKarier',
+          'prioritasUtama', 'rekomendasi', 'createdBy', 'createdAt'
+        ])
+        && isStr(d.tahunPelajaran, 4, 20)
+        && d.semester in ['Ganjil', 'Genap']
+        && isOptStr(d, 'filterKelas', 30)
+        && (d.jumlahResponden is int || d.jumlahResponden is float)
+        && isOptNum(d, 'persenPribadi')
+        && isOptNum(d, 'persenSosial')
+        && isOptNum(d, 'persenBelajar')
+        && isOptNum(d, 'persenKarier')
+        && isStr(d.prioritasUtama, 1, 80)
+        && isOptStr(d, 'rekomendasi', 2000)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidCounselingForm(d) {
+      return d.keys().hasAll(['jenisFormulir', 'tanggal', 'isConfidential', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['jenisFormulir', 'nomorFormulir', 'studentId', 'namaSiswa', 'kelas', 'tanggal', 'dataIsian', 'ringkasan', 'isConfidential', 'createdBy', 'createdAt', 'updatedAt'])
+        && isStr(d.jenisFormulir, 2, 120)
+        && isOptStr(d, 'nomorFormulir', 40)
+        && isOptStr(d, 'studentId', 128)
+        && isOptStr(d, 'namaSiswa', 140)
+        && isOptStr(d, 'kelas', 30)
+        && isStr(d.tanggal, 1, 20)
+        && isOptMap(d, 'dataIsian')
+        && isOptStr(d, 'ringkasan', 1500)
+        && d.isConfidential is bool
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCounselingLetter(d) {
+      return d.keys().hasAll(['jenisSurat', 'nomorSurat', 'tanggalSurat', 'perihal', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly([
+          'jenisSurat', 'nomorSurat', 'tanggalSurat', 'studentId', 'namaSiswa', 'kelas',
+          'namaOrangTua', 'tujuanSurat', 'perihal', 'keperluan', 'isiSurat',
+          'waktuPertemuan', 'tempatPertemuan', 'penandatangan', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isStr(d.jenisSurat, 2, 120)
+        && isStr(d.nomorSurat, 1, 80)
+        && isStr(d.tanggalSurat, 1, 20)
+        && isOptStr(d, 'studentId', 128)
+        && isOptStr(d, 'namaSiswa', 140)
+        && isOptStr(d, 'kelas', 30)
+        && isOptStr(d, 'namaOrangTua', 120)
+        && isOptStr(d, 'tujuanSurat', 200)
+        && isStr(d.perihal, 1, 220)
+        && isOptStr(d, 'keperluan', 500)
+        && isOptStr(d, 'isiSurat', 6000)
+        && isOptStr(d, 'waktuPertemuan', 100)
+        && isOptStr(d, 'tempatPertemuan', 150)
+        && isOptStr(d, 'penandatangan', 120)
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCounselingReport(d) {
+      return d.keys().hasAll(['jenisLaporan', 'judul', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['jenisLaporan', 'judul', 'periodeAwal', 'periodeAkhir', 'tahunPelajaran', 'semester', 'kelas', 'ringkasan', 'jumlahData', 'createdBy', 'createdAt'])
+        && isStr(d.jenisLaporan, 2, 140)
+        && isStr(d.judul, 2, 220)
+        && isOptStr(d, 'periodeAwal', 20)
+        && isOptStr(d, 'periodeAkhir', 20)
+        && isOptStr(d, 'tahunPelajaran', 20)
+        && isOptStr(d, 'semester', 20)
+        && isOptStr(d, 'kelas', 30)
+        && isOptStr(d, 'ringkasan', 1500)
+        && isOptNum(d, 'jumlahData')
+        && isStr(d.createdBy, 1, 128)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(d) {
+      return d.keys().hasAll(['userId', 'action', 'module', 'createdAt'])
+        && d.keys().hasOnly(['userId', 'userName', 'userRole', 'action', 'module', 'detail', 'createdAt'])
+        && isStr(d.userId, 1, 128)
+        && isOptStr(d, 'userName', 120)
+        && isOptStr(d, 'userRole', 40)
+        && isStr(d.action, 1, 80)
+        && isStr(d.module, 1, 80)
+        && isOptStr(d, 'detail', 400)
+        && d.createdAt is timestamp;
+    }
+
+    function isValidAppSetting(d) {
+      return d.keys().hasAll(['tahunPelajaranAktif', 'semesterAktif', 'updatedAt'])
+        && d.keys().hasOnly(['tahunPelajaranAktif', 'semesterAktif', 'prefixSurat', 'prefixKasus', 'notifikasiHariTindakLanjut', 'updatedBy', 'updatedAt'])
+        && isStr(d.tahunPelajaranAktif, 4, 20)
+        && d.semesterAktif in ['Ganjil', 'Genap']
+        && isOptStr(d, 'prefixSurat', 40)
+        && isOptStr(d, 'prefixKasus', 20)
+        && isOptNum(d, 'notifikasiHariTindakLanjut')
+        && isOptStr(d, 'updatedBy', 128)
+        && d.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. school_profile
+    match /school_profile/{docId} {
+      allow get: if isValidId(docId) && isEmailVerified();
+      allow list: if isEmailVerified();
+      allow create: if isValidId(docId) && isValidSchoolProfile(incoming()) && isGuruBK() && incoming().updatedAt == request.time;
+      allow update: if isValidSchoolProfile(incoming()) && isValidId(docId) && isGuruBK()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaSekolah', 'npsn', 'alamat', 'kelurahan', 'kecamatan', 'kota', 'provinsi',
+          'kodePos', 'telepon', 'email', 'website', 'kepalaSekolah', 'nipKepalaSekolah',
+          'namaGuruBk', 'nipGuruBk', 'tahunPelajaran', 'semester', 'logoUrl', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isSuperAdmin();
+    }
+
+    // 2. users (PII strictly restricted to owner or super_admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isEmailVerified() && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(userId) && isValidUserAccount(incoming()) && isEmailVerified()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapAdmin() && request.auth.uid == userId && incoming().uid == userId && incoming().role == 'super_admin')
+          || (request.auth.uid == userId && incoming().uid == userId && incoming().email == request.auth.token.email && incoming().role == 'pending' && incoming().isActive == true)
+          || isSuperAdmin()
+        );
+      allow update: if isValidUserAccount(incoming()) && isValidId(userId) && isEmailVerified()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'nip', 'jabatan', 'photoUrl', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
+    }
+
+    // 2b. user_invites (Super Admin only)
+    match /user_invites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(inviteId) && isValidUserInvite(incoming()) && isSuperAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidUserInvite(incoming()) && isValidId(inviteId) && isSuperAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'nama', 'nip', 'jabatan', 'role', 'assignedClass', 'updatedAt']);
+      allow delete: if isValidId(inviteId) && isSuperAdmin();
+    }
+
+    // 3. classes
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(classId) && isValidClassRoom(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidClassRoom(incoming()) && isValidId(classId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['namaKelas', 'tingkat', 'waliKelas', 'nipWaliKelas', 'tahunPelajaran', 'ruangan', 'updatedAt']);
+      allow delete: if isValidId(classId) && isGuruBK();
+    }
+
+    // 4. academic_years
+    match /academic_years/{yearId} {
+      allow get: if isValidId(yearId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(yearId) && isValidAcademicYear(incoming()) && isSuperAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidAcademicYear(incoming()) && isValidId(yearId) && isSuperAdmin()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'semesterAktif', 'isActive', 'keterangan', 'updatedAt']);
+      allow delete: if isValidId(yearId) && isSuperAdmin();
+    }
+
+    // 5. students
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isGuruBK() || isKepalaSekolah() || (isWaliKelas() && existing().kelas == getUserClass())
+      );
+      allow list: if isGuruBK() || isKepalaSekolah()
+        || (isWaliKelas() && resource.data.kelas == getUserClass());
+      allow create: if isValidId(studentId) && isValidStudent(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidStudent(incoming()) && isValidId(studentId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nis', 'nisn', 'namaLengkap', 'jenisKelamin', 'tempatLahir', 'tanggalLahir',
+          'alamat', 'namaOrangTua', 'hpOrangTua', 'kelas', 'tingkat', 'tahunPelajaran',
+          'status', 'catatanUmum', 'updatedAt'
+        ]);
+      allow delete: if isValidId(studentId) && isGuruBK();
+    }
+
+    // 6. counseling_services
+    match /counseling_services/{serviceId} {
+      allow get: if isValidId(serviceId) && (
+        isGuruBK()
+        || (isKepalaSekolah() && existing().isConfidential == false)
+        || (isWaliKelas() && existing().isConfidential == false && existing().kelas == getUserClass())
+      );
+      allow list: if isGuruBK()
+        || (isKepalaSekolah() && resource.data.isConfidential == false)
+        || (isWaliKelas() && resource.data.isConfidential == false && resource.data.kelas == getUserClass());
+      allow create: if isValidId(serviceId) && isValidCounselingService(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCounselingService(incoming()) && isValidId(serviceId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tanggal', 'bulan', 'jenisLayanan', 'bidangLayanan', 'studentId', 'namaSasaran',
+          'kelas', 'topik', 'tujuan', 'deskripsi', 'hasil', 'evaluasi', 'tindakLanjut',
+          'dokumentasi', 'tahunPelajaran', 'semester', 'isConfidential', 'updatedAt'
+        ]);
+      allow delete: if isValidId(serviceId) && isGuruBK();
+    }
+
+    // 7. counseling_cases (STRICT CONFIDENTIAL: Super Admin & Guru BK ONLY)
+    match /counseling_cases/{caseId} {
+      allow get: if isValidId(caseId) && isGuruBK();
+      allow list: if isGuruBK();
+      allow create: if isValidId(caseId) && isValidCounselingCase(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCounselingCase(incoming()) && isValidId(caseId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nomorKasus', 'tanggalKejadian', 'studentId', 'namaSiswa', 'kelas', 'kategori',
+          'deskripsi', 'sumberInformasi', 'prioritas', 'langkahPenanganan', 'pihakTerlibat',
+          'status', 'rujukanKepada', 'catatanRujukan', 'catatanRahasia', 'riwayatKomunikasi',
+          'hasilPenyelesaian', 'dokumentasi', 'tahunPelajaran', 'updatedAt'
+        ]);
+      allow delete: if isValidId(caseId) && isGuruBK();
+    }
+
+    // 8. case_followups (STRICT CONFIDENTIAL: Super Admin & Guru BK ONLY)
+    match /case_followups/{followupId} {
+      allow get: if isValidId(followupId) && isGuruBK();
+      allow list: if isGuruBK();
+      allow create: if isValidId(followupId) && isValidCaseFollowup(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCaseFollowup(incoming()) && isValidId(followupId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'studentId', 'namaSiswa', 'kelas', 'asalJenis', 'asalId', 'asalLabel',
+          'permasalahan', 'rencana', 'penanggungJawab', 'tanggalRencana',
+          'tanggalPelaksanaan', 'hasil', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(followupId) && isGuruBK();
+    }
+
+    // 9. student_history
+    match /student_history/{historyId} {
+      allow get: if isValidId(historyId) && (
+        isGuruBK()
+        || (isKepalaSekolah() && existing().isConfidential == false)
+        || (isWaliKelas() && existing().isConfidential == false && existing().kelas == getUserClass())
+      );
+      allow list: if isGuruBK()
+        || (isKepalaSekolah() && resource.data.isConfidential == false)
+        || (isWaliKelas() && resource.data.isConfidential == false && resource.data.kelas == getUserClass());
+      allow create: if isValidId(historyId) && isValidStudentHistory(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidStudentHistory(incoming()) && isValidId(historyId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['studentId', 'namaSiswa', 'kelas', 'tanggal', 'kategori', 'judul', 'catatan', 'isConfidential', 'updatedAt']);
+      allow delete: if isValidId(historyId) && isGuruBK();
+    }
+
+    // 10. counseling_agendas
+    match /counseling_agendas/{agendaId} {
+      allow get: if isValidId(agendaId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(agendaId) && isValidCounselingAgenda(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCounselingAgenda(incoming()) && isValidId(agendaId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['namaKegiatan', 'tanggal', 'waktu', 'tempat', 'sasaranKelas', 'deskripsi', 'status', 'updatedAt']);
+      allow delete: if isValidId(agendaId) && isGuruBK();
+    }
+
+    // 11. counseling_rpl
+    match /counseling_rpl/{rplId} {
+      allow get: if isValidId(rplId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(rplId) && isValidCounselingRpl(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCounselingRpl(incoming()) && isValidId(rplId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kelas', 'semester', 'bidangLayanan', 'jenisLayanan', 'topik', 'alokasiWaktu', 'tahunPelajaran',
+          'rasional', 'tujuanLayanan', 'dimensiProfilLulusan', 'materiLayanan', 'pendekatanMetode',
+          'mediaSumber', 'langkahKegiatan', 'pengalamanMemahami', 'pengalamanMengaplikasi',
+          'pengalamanMerefleksi', 'prinsipPembelajaran', 'asesmenAwal', 'asesmenProses',
+          'asesmenHasil', 'refleksiSiswa', 'evaluasiLayanan', 'tindakLanjut', 'updatedAt'
+        ]);
+      allow delete: if isValidId(rplId) && isGuruBK();
+    }
+
+    // 12. counseling_programs
+    match /counseling_programs/{programId} {
+      allow get: if isValidId(programId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(programId) && isValidCounselingProgram(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCounselingProgram(incoming()) && isValidId(programId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tipeProgram', 'tahunPelajaran', 'semester', 'bidangLayanan', 'komponenLayanan',
+          'jenisKegiatan', 'dasarPenyusunan', 'analisisKebutuhan', 'tujuanProgram',
+          'sasaran', 'bulanPelaksanaan', 'alokasiWaktu', 'indikatorKeberhasilan',
+          'targetKetercapaian', 'statusPelaksanaan', 'evaluasi', 'updatedAt'
+        ]);
+      allow delete: if isValidId(programId) && isGuruBK();
+    }
+
+    // 13. akpd_questions
+    match /akpd_questions/{questionId} {
+      allow get: if isValidId(questionId) && isEmailVerified();
+      allow list: if isEmailVerified();
+      allow create: if isValidId(questionId) && isValidAkpdQuestion(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidAkpdQuestion(incoming()) && isValidId(questionId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['kode', 'pertanyaan', 'bidangLayanan', 'opsiJawaban', 'isActive', 'urutan', 'updatedAt']);
+      allow delete: if isValidId(questionId) && isGuruBK();
+    }
+
+    // 14. akpd_responses
+    match /akpd_responses/{responseId} {
+      allow get: if isValidId(responseId) && (isGuruBK() || isKepalaSekolah() || (isEmailVerified() && existing().createdBy == request.auth.uid));
+      allow list: if isGuruBK() || isKepalaSekolah()
+        || (isEmailVerified() && resource.data.createdBy == request.auth.uid);
+      allow create: if isValidId(responseId) && isValidAkpdResponse(incoming()) && isEmailVerified()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidAkpdResponse(incoming()) && isValidId(responseId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaSiswa', 'nis', 'kelas', 'tingkat', 'semester', 'tahunPelajaran',
+          'tanggalPengisian', 'skorPribadi', 'skorSosial', 'skorBelajar', 'skorKarier',
+          'totalYa', 'totalButir', 'jawabanMap'
+        ]);
+      allow delete: if isValidId(responseId) && isGuruBK();
+    }
+
+    // 15. akpd_analysis
+    match /akpd_analysis/{analysisId} {
+      allow get: if isValidId(analysisId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(analysisId) && isValidAkpdAnalysis(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidAkpdAnalysis(incoming()) && isValidId(analysisId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tahunPelajaran', 'semester', 'filterKelas', 'jumlahResponden',
+          'persenPribadi', 'persenSosial', 'persenBelajar', 'persenKarier',
+          'prioritasUtama', 'rekomendasi'
+        ]);
+      allow delete: if isValidId(analysisId) && isGuruBK();
+    }
+
+    // 16. counseling_forms
+    match /counseling_forms/{formId} {
+      allow get: if isValidId(formId) && (isGuruBK() || (isKepalaSekolah() && existing().isConfidential == false));
+      allow list: if isGuruBK()
+        || (isKepalaSekolah() && resource.data.isConfidential == false);
+      allow create: if isValidId(formId) && isValidCounselingForm(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCounselingForm(incoming()) && isValidId(formId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['jenisFormulir', 'nomorFormulir', 'studentId', 'namaSiswa', 'kelas', 'tanggal', 'dataIsian', 'ringkasan', 'isConfidential', 'updatedAt']);
+      allow delete: if isValidId(formId) && isGuruBK();
+    }
+
+    // 17. counseling_letters
+    match /counseling_letters/{letterId} {
+      allow get: if isValidId(letterId) && (isGuruBK() || isKepalaSekolah());
+      allow list: if isGuruBK() || isKepalaSekolah();
+      allow create: if isValidId(letterId) && isValidCounselingLetter(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidCounselingLetter(incoming()) && isValidId(letterId) && isGuruBK()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'jenisSurat', 'nomorSurat', 'tanggalSurat', 'studentId', 'namaSiswa', 'kelas',
+          'namaOrangTua', 'tujuanSurat', 'perihal', 'keperluan', 'isiSurat',
+          'waktuPertemuan', 'tempatPertemuan', 'penandatangan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(letterId) && isGuruBK();
+    }
+
+    // 18. counseling_reports
+    match /counseling_reports/{reportId} {
+      allow get: if isValidId(reportId) && (isGuruBK() || isKepalaSekolah());
+      allow list: if isGuruBK() || isKepalaSekolah();
+      allow create: if isValidId(reportId) && isValidCounselingReport(incoming()) && isGuruBK()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reportId) && isSuperAdmin();
+    }
+
+    // 19. activity_logs (Immutable audit trail)
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(logId) && isValidActivityLog(incoming()) && isStaff()
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 20. app_settings
+    match /app_settings/{settingId} {
+      allow get: if isValidId(settingId) && isEmailVerified();
+      allow list: if isEmailVerified();
+      allow create: if isValidId(settingId) && isValidAppSetting(incoming()) && isSuperAdmin() && incoming().updatedAt == request.time;
+      allow update: if isValidAppSetting(incoming()) && isValidId(settingId) && isSuperAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['tahunPelajaranAktif', 'semesterAktif', 'prefixSurat', 'prefixKasus', 'notifikasiHariTindakLanjut', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(settingId) && isSuperAdmin();
+    }
+  }
+}

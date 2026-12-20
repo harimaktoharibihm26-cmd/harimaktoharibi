@@ -1,0 +1,6 @@
+{
+  "name": "SIM-BK SMP Negeri 53 Kota Bekasi",
+  "description": "Sistem Informasi Manajemen Bimbingan dan Konseling (SIM-BK) terpadu untuk SMP Negeri 53 Kota Bekasi: pengelolaan data siswa, layanan BK, kasus dan rujukan, tindak lanjut, agenda, generator RPL BK Pembelajaran Mendalam, AKPD digital, program tahunan/semester, formulir, surat dinas, laporan, dan evaluasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

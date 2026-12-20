@@ -1,0 +1,547 @@
+{
+  "entities": {
+    "SchoolProfile": {
+      "title": "SchoolProfile",
+      "description": "Identitas resmi SMP Negeri 53 Kota Bekasi untuk kop surat, RPL, formulir, dan laporan.",
+      "type": "object",
+      "properties": {
+        "namaSekolah": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "npsn": { "type": "string", "maxLength": 20 },
+        "alamat": { "type": "string", "maxLength": 250 },
+        "kelurahan": { "type": "string", "maxLength": 100 },
+        "kecamatan": { "type": "string", "maxLength": 100 },
+        "kota": { "type": "string", "maxLength": 100 },
+        "provinsi": { "type": "string", "maxLength": 100 },
+        "kodePos": { "type": "string", "maxLength": 15 },
+        "telepon": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 120 },
+        "website": { "type": "string", "maxLength": 150 },
+        "kepalaSekolah": { "type": "string", "maxLength": 120 },
+        "nipKepalaSekolah": { "type": "string", "maxLength": 40 },
+        "namaGuruBk": { "type": "string", "maxLength": 120 },
+        "nipGuruBk": { "type": "string", "maxLength": 40 },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "logoUrl": { "type": "string", "maxLength": 200000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaSekolah", "kota", "tahunPelajaran", "semester", "updatedAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Profil pengguna aplikasi SIM-BK beserta peran hak akses (RBAC).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "jabatan": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["super_admin", "guru_bk", "kepala_sekolah", "wali_kelas", "pending"] },
+        "assignedClass": { "type": "string", "maxLength": 30 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "nama", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Daftar pra-registrasi akun staf oleh Super Admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "jabatan": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["super_admin", "guru_bk", "kepala_sekolah", "wali_kelas"] },
+        "assignedClass": { "type": "string", "maxLength": 30 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "nama", "role", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ClassRoom": {
+      "title": "ClassRoom",
+      "description": "Data rombongan belajar kelas VII, VIII, dan IX.",
+      "type": "object",
+      "properties": {
+        "namaKelas": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "tingkat": { "type": "string", "enum": ["VII", "VIII", "IX"] },
+        "waliKelas": { "type": "string", "maxLength": 120 },
+        "nipWaliKelas": { "type": "string", "maxLength": 40 },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "ruangan": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaKelas", "tingkat", "tahunPelajaran", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AcademicYear": {
+      "title": "AcademicYear",
+      "description": "Master tahun pelajaran dan status aktif.",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "semesterAktif": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "isActive": { "type": "boolean" },
+        "keterangan": { "type": "string", "maxLength": 200 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nama", "semesterAktif", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Data induk peserta didik SMP Negeri 53 Kota Bekasi.",
+      "type": "object",
+      "properties": {
+        "nis": { "type": "string", "maxLength": 30 },
+        "nisn": { "type": "string", "maxLength": 30 },
+        "namaLengkap": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "jenisKelamin": { "type": "string", "enum": ["L", "P"] },
+        "tempatLahir": { "type": "string", "maxLength": 80 },
+        "tanggalLahir": { "type": "string", "maxLength": 20 },
+        "alamat": { "type": "string", "maxLength": 300 },
+        "namaOrangTua": { "type": "string", "maxLength": 120 },
+        "hpOrangTua": { "type": "string", "maxLength": 30 },
+        "kelas": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "tingkat": { "type": "string", "enum": ["VII", "VIII", "IX"] },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Aktif", "Pindah", "Lulus", "Nonaktif"] },
+        "catatanUmum": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaLengkap", "jenisKelamin", "kelas", "tingkat", "tahunPelajaran", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingService": {
+      "title": "CounselingService",
+      "description": "Catatan pelaksanaan layanan Bimbingan dan Konseling.",
+      "type": "object",
+      "properties": {
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "bulan": { "type": "string", "maxLength": 10 },
+        "jenisLayanan": { "type": "string", "maxLength": 80 },
+        "bidangLayanan": { "type": "string", "enum": ["Pribadi", "Sosial", "Belajar", "Karier"] },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "namaSasaran": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kelas": { "type": "string", "maxLength": 40 },
+        "topik": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "tujuan": { "type": "string", "maxLength": 1000 },
+        "deskripsi": { "type": "string", "maxLength": 3000 },
+        "hasil": { "type": "string", "maxLength": 2000 },
+        "evaluasi": { "type": "string", "maxLength": 1500 },
+        "tindakLanjut": { "type": "string", "maxLength": 1500 },
+        "dokumentasi": { "type": "string", "maxLength": 500 },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "isConfidential": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tanggal", "jenisLayanan", "bidangLayanan", "namaSasaran", "kelas", "topik", "isConfidential", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingCase": {
+      "title": "CounselingCase",
+      "description": "Data kasus dan rujukan peserta didik (RAHASIA - hanya Super Admin & Guru BK).",
+      "type": "object",
+      "properties": {
+        "nomorKasus": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "tanggalKejadian": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "namaSiswa": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "kategori": { "type": "string", "maxLength": 80 },
+        "deskripsi": { "type": "string", "maxLength": 3000 },
+        "sumberInformasi": { "type": "string", "maxLength": 150 },
+        "prioritas": { "type": "string", "enum": ["Rendah", "Sedang", "Tinggi", "Darurat"] },
+        "langkahPenanganan": { "type": "string", "maxLength": 3000 },
+        "pihakTerlibat": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Baru", "Dalam asesmen", "Dalam penanganan", "Dalam pemantauan", "Dirujuk", "Selesai"] },
+        "rujukanKepada": { "type": "string", "maxLength": 200 },
+        "catatanRujukan": { "type": "string", "maxLength": 1500 },
+        "catatanRahasia": { "type": "string", "maxLength": 3000 },
+        "riwayatKomunikasi": { "type": "string", "maxLength": 3000 },
+        "hasilPenyelesaian": { "type": "string", "maxLength": 2000 },
+        "dokumentasi": { "type": "string", "maxLength": 500 },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nomorKasus", "tanggalKejadian", "namaSiswa", "kelas", "kategori", "prioritas", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CaseFollowup": {
+      "title": "CaseFollowup",
+      "description": "Tindak lanjut layanan dan penanganan kasus (RAHASIA).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "namaSiswa": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "asalJenis": { "type": "string", "enum": ["Layanan BK", "Kasus"] },
+        "asalId": { "type": "string", "maxLength": 128 },
+        "asalLabel": { "type": "string", "maxLength": 200 },
+        "permasalahan": { "type": "string", "maxLength": 1500 },
+        "rencana": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "penanggungJawab": { "type": "string", "maxLength": 120 },
+        "tanggalRencana": { "type": "string", "maxLength": 20 },
+        "tanggalPelaksanaan": { "type": "string", "maxLength": 20 },
+        "hasil": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Belum dilaksanakan", "Dijadwalkan", "Sedang dilaksanakan", "Selesai"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaSiswa", "kelas", "asalJenis", "rencana", "tanggalRencana", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StudentHistory": {
+      "title": "StudentHistory",
+      "description": "Catatan perkembangan siswa terintegrasi.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "namaSiswa": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "kategori": { "type": "string", "maxLength": 80 },
+        "judul": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "catatan": { "type": "string", "maxLength": 3000 },
+        "isConfidential": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "tanggal", "judul", "isConfidential", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingAgenda": {
+      "title": "CounselingAgenda",
+      "description": "Agenda dan kalender kegiatan BK.",
+      "type": "object",
+      "properties": {
+        "namaKegiatan": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "waktu": { "type": "string", "maxLength": 40 },
+        "tempat": { "type": "string", "maxLength": 150 },
+        "sasaranKelas": { "type": "string", "maxLength": 100 },
+        "deskripsi": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["Terjadwal", "Berlangsung", "Selesai", "Ditunda", "Dibatalkan"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaKegiatan", "tanggal", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingRpl": {
+      "title": "CounselingRpl",
+      "description": "Rencana Pelaksanaan Layanan (RPL) BK pendekatan Pembelajaran Mendalam.",
+      "type": "object",
+      "properties": {
+        "kelas": { "type": "string", "enum": ["VII", "VIII", "IX"] },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "bidangLayanan": { "type": "string", "enum": ["Pribadi", "Sosial", "Belajar", "Karier"] },
+        "jenisLayanan": { "type": "string", "maxLength": 80 },
+        "topik": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "alokasiWaktu": { "type": "string", "maxLength": 60 },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "rasional": { "type": "string", "maxLength": 2000 },
+        "tujuanLayanan": { "type": "string", "maxLength": 2000 },
+        "dimensiProfilLulusan": { "type": "string", "maxLength": 1000 },
+        "materiLayanan": { "type": "string", "maxLength": 4000 },
+        "pendekatanMetode": { "type": "string", "maxLength": 1500 },
+        "mediaSumber": { "type": "string", "maxLength": 1500 },
+        "langkahKegiatan": { "type": "string", "maxLength": 4000 },
+        "pengalamanMemahami": { "type": "string", "maxLength": 2000 },
+        "pengalamanMengaplikasi": { "type": "string", "maxLength": 2000 },
+        "pengalamanMerefleksi": { "type": "string", "maxLength": 2000 },
+        "prinsipPembelajaran": { "type": "string", "maxLength": 1500 },
+        "asesmenAwal": { "type": "string", "maxLength": 1500 },
+        "asesmenProses": { "type": "string", "maxLength": 1500 },
+        "asesmenHasil": { "type": "string", "maxLength": 1500 },
+        "refleksiSiswa": { "type": "string", "maxLength": 1500 },
+        "evaluasiLayanan": { "type": "string", "maxLength": 1500 },
+        "tindakLanjut": { "type": "string", "maxLength": 1500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["kelas", "semester", "bidangLayanan", "jenisLayanan", "topik", "alokasiWaktu", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingProgram": {
+      "title": "CounselingProgram",
+      "description": "Program kerja tahunan dan semester BK.",
+      "type": "object",
+      "properties": {
+        "tipeProgram": { "type": "string", "enum": ["Tahunan", "Semester"] },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap", "Tahunan"] },
+        "bidangLayanan": { "type": "string", "enum": ["Pribadi", "Sosial", "Belajar", "Karier"] },
+        "komponenLayanan": { "type": "string", "maxLength": 100 },
+        "jenisKegiatan": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "dasarPenyusunan": { "type": "string", "maxLength": 1000 },
+        "analisisKebutuhan": { "type": "string", "maxLength": 1000 },
+        "tujuanProgram": { "type": "string", "maxLength": 1500 },
+        "sasaran": { "type": "string", "maxLength": 100 },
+        "bulanPelaksanaan": { "type": "string", "maxLength": 120 },
+        "alokasiWaktu": { "type": "string", "maxLength": 60 },
+        "indikatorKeberhasilan": { "type": "string", "maxLength": 1000 },
+        "targetKetercapaian": { "type": "string", "maxLength": 60 },
+        "statusPelaksanaan": { "type": "string", "enum": ["Direncanakan", "Berjalan", "Terlaksana", "Ditunda"] },
+        "evaluasi": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tipeProgram", "tahunPelajaran", "bidangLayanan", "jenisKegiatan", "statusPelaksanaan", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AkpdQuestion": {
+      "title": "AkpdQuestion",
+      "description": "Butir pertanyaan Angket Kebutuhan Peserta Didik (AKPD).",
+      "type": "object",
+      "properties": {
+        "kode": { "type": "string", "maxLength": 20 },
+        "pertanyaan": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "bidangLayanan": { "type": "string", "enum": ["Pribadi", "Sosial", "Belajar", "Karier"] },
+        "opsiJawaban": { "type": "string", "maxLength": 300 },
+        "isActive": { "type": "boolean" },
+        "urutan": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pertanyaan", "bidangLayanan", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AkpdResponse": {
+      "title": "AkpdResponse",
+      "description": "Jawaban angket AKPD dari peserta didik.",
+      "type": "object",
+      "properties": {
+        "namaSiswa": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "nis": { "type": "string", "maxLength": 30 },
+        "kelas": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "tingkat": { "type": "string", "enum": ["VII", "VIII", "IX"] },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "tanggalPengisian": { "type": "string", "maxLength": 20 },
+        "skorPribadi": { "type": "number" },
+        "skorSosial": { "type": "number" },
+        "skorBelajar": { "type": "number" },
+        "skorKarier": { "type": "number" },
+        "totalYa": { "type": "number" },
+        "totalButir": { "type": "number" },
+        "jawabanMap": { "type": "object" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["namaSiswa", "kelas", "semester", "tanggalPengisian", "skorPribadi", "skorSosial", "skorBelajar", "skorKarier", "createdBy", "createdAt"]
+    },
+    "AkpdAnalysis": {
+      "title": "AkpdAnalysis",
+      "description": "Ringkasan analisis prioritas kebutuhan berdasarkan AKPD.",
+      "type": "object",
+      "properties": {
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "filterKelas": { "type": "string", "maxLength": 30 },
+        "jumlahResponden": { "type": "number" },
+        "persenPribadi": { "type": "number" },
+        "persenSosial": { "type": "number" },
+        "persenBelajar": { "type": "number" },
+        "persenKarier": { "type": "number" },
+        "prioritasUtama": { "type": "string", "maxLength": 80 },
+        "rekomendasi": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tahunPelajaran", "semester", "jumlahResponden", "prioritasUtama", "createdBy", "createdAt"]
+    },
+    "CounselingForm": {
+      "title": "CounselingForm",
+      "description": "Formulir BK digital (12 jenis formulir).",
+      "type": "object",
+      "properties": {
+        "jenisFormulir": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nomorFormulir": { "type": "string", "maxLength": 40 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "namaSiswa": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "tanggal": { "type": "string", "maxLength": 20 },
+        "dataIsian": { "type": "object" },
+        "ringkasan": { "type": "string", "maxLength": 1500 },
+        "isConfidential": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jenisFormulir", "tanggal", "isConfidential", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingLetter": {
+      "title": "CounselingLetter",
+      "description": "Surat dinas dan catatan koordinasi BK otomatis.",
+      "type": "object",
+      "properties": {
+        "jenisSurat": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nomorSurat": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tanggalSurat": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "namaSiswa": { "type": "string", "maxLength": 140 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "namaOrangTua": { "type": "string", "maxLength": 120 },
+        "tujuanSurat": { "type": "string", "maxLength": 200 },
+        "perihal": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "keperluan": { "type": "string", "maxLength": 500 },
+        "isiSurat": { "type": "string", "maxLength": 6000 },
+        "waktuPertemuan": { "type": "string", "maxLength": 100 },
+        "tempatPertemuan": { "type": "string", "maxLength": 150 },
+        "penandatangan": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jenisSurat", "nomorSurat", "tanggalSurat", "perihal", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CounselingReport": {
+      "title": "CounselingReport",
+      "description": "Arsip metadata laporan dan evaluasi BK yang disimpan.",
+      "type": "object",
+      "properties": {
+        "jenisLaporan": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "judul": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "periodeAwal": { "type": "string", "maxLength": 20 },
+        "periodeAkhir": { "type": "string", "maxLength": 20 },
+        "tahunPelajaran": { "type": "string", "maxLength": 20 },
+        "semester": { "type": "string", "maxLength": 20 },
+        "kelas": { "type": "string", "maxLength": 30 },
+        "ringkasan": { "type": "string", "maxLength": 1500 },
+        "jumlahData": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["jenisLaporan", "judul", "createdBy", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Log audit aktivitas pengguna aplikasi SIM-BK.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "userRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "module": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "action", "module", "createdAt"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Pengaturan global aplikasi SIM-BK.",
+      "type": "object",
+      "properties": {
+        "tahunPelajaranAktif": { "type": "string", "maxLength": 20 },
+        "semesterAktif": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "prefixSurat": { "type": "string", "maxLength": 40 },
+        "prefixKasus": { "type": "string", "maxLength": 20 },
+        "notifikasiHariTindakLanjut": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tahunPelajaranAktif", "semesterAktif", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/school_profile/{docId}": {
+      "schema": { "$ref": "#/entities/SchoolProfile" },
+      "description": "Profil resmi SMP Negeri 53 Kota Bekasi (dokumen 'main')."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Akun dan peran hak akses pengguna."
+    },
+    "/user_invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Daftar undangan staf oleh Super Admin."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassRoom" },
+      "description": "Master rombongan belajar."
+    },
+    "/academic_years/{yearId}": {
+      "schema": { "$ref": "#/entities/AcademicYear" },
+      "description": "Master tahun pelajaran."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Data induk peserta didik."
+    },
+    "/counseling_services/{serviceId}": {
+      "schema": { "$ref": "#/entities/CounselingService" },
+      "description": "Pelaksanaan layanan BK."
+    },
+    "/counseling_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/CounselingCase" },
+      "description": "Kasus dan rujukan rahasia siswa."
+    },
+    "/case_followups/{followupId}": {
+      "schema": { "$ref": "#/entities/CaseFollowup" },
+      "description": "Tindak lanjut layanan dan kasus rahasia."
+    },
+    "/student_history/{historyId}": {
+      "schema": { "$ref": "#/entities/StudentHistory" },
+      "description": "Catatan perkembangan siswa terintegrasi."
+    },
+    "/counseling_agendas/{agendaId}": {
+      "schema": { "$ref": "#/entities/CounselingAgenda" },
+      "description": "Agenda dan kalender kegiatan BK."
+    },
+    "/counseling_rpl/{rplId}": {
+      "schema": { "$ref": "#/entities/CounselingRpl" },
+      "description": "Perpustakaan RPL BK Pembelajaran Mendalam."
+    },
+    "/counseling_programs/{programId}": {
+      "schema": { "$ref": "#/entities/CounselingProgram" },
+      "description": "Program kerja tahunan dan semester BK."
+    },
+    "/akpd_questions/{questionId}": {
+      "schema": { "$ref": "#/entities/AkpdQuestion" },
+      "description": "Bank pertanyaan AKPD."
+    },
+    "/akpd_responses/{responseId}": {
+      "schema": { "$ref": "#/entities/AkpdResponse" },
+      "description": "Jawaban AKPD siswa."
+    },
+    "/akpd_analysis/{analysisId}": {
+      "schema": { "$ref": "#/entities/AkpdAnalysis" },
+      "description": "Analisis prioritas hasil AKPD."
+    },
+    "/counseling_forms/{formId}": {
+      "schema": { "$ref": "#/entities/CounselingForm" },
+      "description": "Arsip 12 formulir BK digital."
+    },
+    "/counseling_letters/{letterId}": {
+      "schema": { "$ref": "#/entities/CounselingLetter" },
+      "description": "Surat dinas dan koordinasi BK."
+    },
+    "/counseling_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CounselingReport" },
+      "description": "Metadata arsip laporan BK."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Audit log aktivitas pengguna."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSetting" },
+      "description": "Pengaturan global aplikasi (dokumen 'main')."
+    }
+  }
+}
